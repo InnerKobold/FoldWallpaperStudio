@@ -19,9 +19,9 @@ enum class FoldDisplayTarget(
     MAIN_UNFOLDED(
         displayName = "Main Screen (Unfolded)",
         shortLabel = "Main",
-        aspectLabel = "9:10",
-        defaultWidth = 1968,
-        defaultHeight = 2184
+        aspectLabel = "10:9",
+        defaultWidth = 2184,
+        defaultHeight = 1968
     );
 
     val aspectRatio: Float
@@ -37,7 +37,7 @@ enum class DeviceDimensionProfile(
         shortLabel = "Auto-Detect"
     ),
     Z_FOLD_8(
-        label = "Galaxy Z Fold 8 (1080×2520 / 1968×2184)",
+        label = "Galaxy Z Fold 8 (1080×2520 / 2184×1968)",
         shortLabel = "Z Fold 8"
     )
 }
@@ -55,6 +55,7 @@ data class ScreenDimensions(
     val aspectLabel: String
         get() = when {
             widthPx == 1080 && heightPx == 2520 -> "9:21"
+            widthPx == 2184 && heightPx == 1968 -> "10:9"
             widthPx == 1968 && heightPx == 2184 -> "9:10"
             else -> {
                 val g = gcd(widthPx.coerceAtLeast(1), heightPx.coerceAtLeast(1))
@@ -111,6 +112,13 @@ data class PictureAlignment(
     val clampedDim: Float
         get() = dimOverlay.coerceIn(0f, 0.6f)
 
+    val isCustomized: Boolean
+        get() = kotlin.math.abs(effectiveBiasX) > 0.005f ||
+            kotlin.math.abs(effectiveBiasY) > 0.005f ||
+            kotlin.math.abs(clampedZoom - 1f) > 0.005f ||
+            scaleMode != ScaleMode.FILL ||
+            clampedDim > 0.005f
+
     fun resetToCenter(mode: ScaleMode = this.scaleMode): PictureAlignment =
         PictureAlignment(scaleMode = mode)
 }
@@ -127,6 +135,9 @@ data class WallpaperItem(
     val mainAlignment: PictureAlignment = PictureAlignment(),
     val sourceUri: String? = null
 ) {
+    val hasCustomAlignment: Boolean
+        get() = coverAlignment.isCustomized || (separateFoldAlignments && mainAlignment.isCustomized)
+
     fun alignmentFor(target: FoldDisplayTarget): PictureAlignment {
         if (!separateFoldAlignments) {
             return coverAlignment
@@ -146,6 +157,18 @@ data class WallpaperItem(
             FoldDisplayTarget.MAIN_UNFOLDED -> copy(mainAlignment = alignment)
         }
     }
+}
+
+fun navigateAdjacentWallpaper(
+    items: List<WallpaperItem>,
+    currentId: String?,
+    step: Int
+): WallpaperItem? {
+    if (items.isEmpty()) return null
+    val currentIndex = items.indexOfFirst { it.id == currentId }
+    if (currentIndex == -1) return items.first()
+    val nextIndex = ((currentIndex + step) % items.size + items.size) % items.size
+    return items[nextIndex]
 }
 
 const val DEFAULT_COLLECTION_ID = "col_default"
@@ -209,7 +232,7 @@ data class RotationScheduleConfig(
                 val w = detectedCoverWidth
                 val h = detectedCoverHeight
                 if (w != null && h != null && w > 0 && h > 0) {
-                    ScreenDimensions(w, h)
+                    ScreenDimensions(minOf(w, h), maxOf(w, h))
                 } else {
                     ScreenDimensions(target.defaultWidth, target.defaultHeight)
                 }
@@ -218,7 +241,7 @@ data class RotationScheduleConfig(
                 val w = detectedMainWidth
                 val h = detectedMainHeight
                 if (w != null && h != null && w > 0 && h > 0) {
-                    ScreenDimensions(w, h)
+                    ScreenDimensions(maxOf(w, h), minOf(w, h))
                 } else {
                     ScreenDimensions(target.defaultWidth, target.defaultHeight)
                 }

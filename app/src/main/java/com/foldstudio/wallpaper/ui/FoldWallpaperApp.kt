@@ -8,6 +8,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,12 +29,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.CenterFocusStrong
@@ -88,14 +95,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -115,6 +126,7 @@ import com.foldstudio.wallpaper.model.ScaleMode
 import com.foldstudio.wallpaper.model.ScreenDimensions
 import com.foldstudio.wallpaper.model.WallpaperCollection
 import com.foldstudio.wallpaper.model.WallpaperItem
+import com.foldstudio.wallpaper.model.navigateAdjacentWallpaper
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -128,7 +140,7 @@ private enum class CompactTab(val label: String) {
 private enum class PreviewDisplayMode(val label: String) {
     SIDE_BY_SIDE("Side-by-Side"),
     COVER_ONLY("Cover (21.5:9)"),
-    MAIN_ONLY("Main (9:10)")
+    MAIN_ONLY("Main (10:9)")
 }
 
 @Composable
@@ -556,12 +568,14 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
                         )
                         VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         AlignmentStudioPane(
+                            items = items,
                             item = selectedItem,
                             scheduleConfig = scheduleConfig,
                             editingTarget = editingTarget,
                             previewDisplayMode = previewDisplayMode,
                             showRuleOfThirds = showRuleOfThirds,
                             showHomeOverlay = showHomeOverlay,
+                            onSelectItem = { selectedItemId = it.id },
                             onSelectTarget = { editingTarget = it },
                             onSelectPreviewMode = { previewDisplayMode = it },
                             onSelectDimensionProfile = onSelectDimensionProfile,
@@ -643,12 +657,14 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
                         }
                         CompactTab.STUDIO -> {
                             AlignmentStudioPane(
+                                items = items,
                                 item = selectedItem,
                                 scheduleConfig = scheduleConfig,
                                 editingTarget = editingTarget,
                                 previewDisplayMode = previewDisplayMode,
                                 showRuleOfThirds = showRuleOfThirds,
                                 showHomeOverlay = showHomeOverlay,
+                                onSelectItem = { selectedItemId = it.id },
                                 onSelectTarget = { editingTarget = it },
                                 onSelectPreviewMode = { previewDisplayMode = it },
                                 onSelectDimensionProfile = onSelectDimensionProfile,
@@ -1252,8 +1268,14 @@ private fun TabletopStudioLayout(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            StudioImageNavigatorCard(
+                                items = items,
+                                selectedItem = selectedItem,
+                                onSelectItem = onSelectItem
+                            )
                             AlignmentControlsPanel(
                                 item = selectedItem,
                                 editingTarget = editingTarget,
@@ -1340,12 +1362,14 @@ private fun TabletopStudioLayout(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AlignmentStudioPane(
+    items: List<WallpaperItem>,
     item: WallpaperItem?,
     scheduleConfig: RotationScheduleConfig,
     editingTarget: FoldDisplayTarget,
     previewDisplayMode: PreviewDisplayMode,
     showRuleOfThirds: Boolean,
     showHomeOverlay: Boolean,
+    onSelectItem: (WallpaperItem) -> Unit,
     onSelectTarget: (FoldDisplayTarget) -> Unit,
     onSelectPreviewMode: (PreviewDisplayMode) -> Unit,
     onSelectDimensionProfile: (DeviceDimensionProfile) -> Unit,
@@ -1385,24 +1409,23 @@ private fun AlignmentStudioPane(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        StudioImageNavigatorCard(
+            items = items,
+            selectedItem = item,
+            onSelectItem = onSelectItem
+        )
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "Drag to pan and pinch to zoom directly on each screen preview",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = "Drag to pan and pinch to zoom directly on each screen preview",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
             Spacer(Modifier.width(8.dp))
             Button(
                 onClick = { onApplyThisPicture(item) },
@@ -1643,6 +1666,168 @@ private fun ProportionalPreviewStage(
     }
 }
 
+@Composable
+private fun StudioImageNavigatorCard(
+    items: List<WallpaperItem>,
+    selectedItem: WallpaperItem,
+    onSelectItem: (WallpaperItem) -> Unit
+) {
+    val currentIndex = items.indexOfFirst { it.id == selectedItem.id }.coerceAtLeast(0)
+    val canStep = items.size > 1
+
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = {
+                        navigateAdjacentWallpaper(items, selectedItem.id, -1)?.let(onSelectItem)
+                    },
+                    enabled = canStep,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = "Previous picture",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text("Prev")
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (selectedItem.hasCustomAlignment) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        }
+                    ) {
+                        val badgeSuffix = if (selectedItem.hasCustomAlignment) " • Aligned" else ""
+                        Text(
+                            text = "Picture ${currentIndex + 1} of ${items.size}$badgeSuffix",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selectedItem.hasCustomAlignment) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                    Text(
+                        text = selectedItem.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                FilledTonalButton(
+                    onClick = {
+                        navigateAdjacentWallpaper(items, selectedItem.id, +1)?.let(onSelectItem)
+                    },
+                    enabled = canStep,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text("Next")
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Next picture",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            if (canStep) {
+                val listState = rememberLazyListState()
+                LaunchedEffect(selectedItem.id, items.size) {
+                    listState.animateScrollToItem((currentIndex - 1).coerceAtLeast(0))
+                }
+                LazyRow(
+                    state = listState,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    itemsIndexed(items, key = { _, it -> it.id }) { idx, candidate ->
+                        val isSelected = candidate.id == selectedItem.id
+                        val thumb = rememberThumbnailBitmap(candidate.uriString, maxDimension = 180)
+                        Box(
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.Black)
+                                .border(
+                                    width = if (isSelected) 2.dp else 1.dp,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    },
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable { onSelectItem(candidate) }
+                                .alpha(if (candidate.enabled) 1f else 0.5f)
+                        ) {
+                            if (thumb != null) {
+                                Image(
+                                    bitmap = thumb,
+                                    contentDescription = candidate.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(5.dp),
+                                color = Color.Black.copy(alpha = 0.72f),
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(3.dp)
+                            ) {
+                                Text(
+                                    text = "${idx + 1}",
+                                    color = Color.White,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
+                            if (candidate.hasCustomAlignment) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(4.dp)
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary)
+                                        .border(1.dp, Color.White, CircleShape)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AlignmentControlsPanel(
@@ -1735,7 +1920,7 @@ private fun AlignmentControlsPanel(
                     )
                     Text(
                         text = if (item.separateFoldAlignments) {
-                            "Separate crops for folded 21.5:9 & unfolded 9:10 displays"
+                            "Separate crops for folded 21.5:9 & unfolded 10:9 landscape displays"
                         } else {
                             "Single shared crop across Cover and Main displays"
                         },

@@ -12,6 +12,7 @@ import com.foldstudio.wallpaper.model.ScaleMode
 import com.foldstudio.wallpaper.model.ScreenDimensions
 import com.foldstudio.wallpaper.model.WallpaperCollection
 import com.foldstudio.wallpaper.model.WallpaperItem
+import com.foldstudio.wallpaper.model.navigateAdjacentWallpaper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -212,6 +213,10 @@ class WallpaperAlignmentRendererTest {
             FoldDisplayTarget.MAIN_UNFOLDED,
             FoldPostureMonitor.classifyAspectRatio(1968, 2184)
         )
+        assertEquals(
+            FoldDisplayTarget.MAIN_UNFOLDED,
+            FoldPostureMonitor.classifyAspectRatio(2184, 1968)
+        )
     }
 
     @Test
@@ -252,7 +257,7 @@ class WallpaperAlignmentRendererTest {
             fallbackAuto.dimensionsFor(FoldDisplayTarget.COVER_SCREEN)
         )
         assertEquals(
-            ScreenDimensions(1968, 2184),
+            ScreenDimensions(2184, 1968),
             fallbackAuto.dimensionsFor(FoldDisplayTarget.MAIN_UNFOLDED)
         )
 
@@ -268,7 +273,7 @@ class WallpaperAlignmentRendererTest {
             detectedAuto.dimensionsFor(FoldDisplayTarget.COVER_SCREEN)
         )
         assertEquals(
-            ScreenDimensions(1856, 2160),
+            ScreenDimensions(2160, 1856),
             detectedAuto.dimensionsFor(FoldDisplayTarget.MAIN_UNFOLDED)
         )
 
@@ -278,11 +283,32 @@ class WallpaperAlignmentRendererTest {
             zFold8Override.dimensionsFor(FoldDisplayTarget.COVER_SCREEN)
         )
         assertEquals(
-            ScreenDimensions(1968, 2184),
+            ScreenDimensions(2184, 1968),
             zFold8Override.dimensionsFor(FoldDisplayTarget.MAIN_UNFOLDED)
         )
         assertEquals("9:21", ScreenDimensions(1080, 2520).aspectLabel)
-        assertEquals("9:10", ScreenDimensions(1968, 2184).aspectLabel)
+        assertEquals("10:9", ScreenDimensions(2184, 1968).aspectLabel)
+    }
+
+    @Test
+    fun navigateAdjacentWallpaper_stepsForwardBackwardAndWrapsAround() {
+        val items = listOf(
+            WallpaperItem("a", "file:///a", "A", 1L, 0),
+            WallpaperItem("b", "file:///b", "B", 2L, 1),
+            WallpaperItem("c", "file:///c", "C", 3L, 2)
+        )
+
+        assertEquals("b", navigateAdjacentWallpaper(items, "a", 1)?.id)
+        assertEquals("c", navigateAdjacentWallpaper(items, "b", 1)?.id)
+        assertEquals("a", navigateAdjacentWallpaper(items, "c", 1)?.id)
+
+        assertEquals("c", navigateAdjacentWallpaper(items, "a", -1)?.id)
+        assertEquals("b", navigateAdjacentWallpaper(items, "c", -1)?.id)
+        assertEquals("a", navigateAdjacentWallpaper(items, "b", -1)?.id)
+
+        assertEquals("a", navigateAdjacentWallpaper(items, null, 1)?.id)
+        assertEquals("a", navigateAdjacentWallpaper(items, "missing", -1)?.id)
+        assertNull(navigateAdjacentWallpaper(emptyList(), "a", 1))
     }
 
     @Test

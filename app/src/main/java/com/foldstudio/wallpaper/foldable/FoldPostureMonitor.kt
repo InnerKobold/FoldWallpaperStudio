@@ -80,6 +80,15 @@ object FoldPostureMonitor {
         return dm.widthPixels to dm.heightPixels
     }
 
+    private fun orientForDisplayTarget(widthPx: Int, heightPx: Int): ScreenDimensions {
+        val w = widthPx.coerceAtLeast(1)
+        val h = heightPx.coerceAtLeast(1)
+        return when (classifyAspectRatio(w, h)) {
+            FoldDisplayTarget.COVER_SCREEN -> ScreenDimensions(widthPx = min(w, h), heightPx = max(w, h))
+            FoldDisplayTarget.MAIN_UNFOLDED -> ScreenDimensions(widthPx = max(w, h), heightPx = min(w, h))
+        }
+    }
+
     fun detectDeviceScreens(context: Context): DetectedDeviceScreens {
         var cover: ScreenDimensions? = null
         var main: ScreenDimensions? = null
@@ -97,8 +106,8 @@ object FoldPostureMonitor {
         }.distinctBy { it.displayId }
 
         allDisplays.forEach { display ->
-            val dims = extractPortraitDisplayDimensions(display) ?: return@forEach
-            if (dims.widthPx < 400) return@forEach
+            val dims = extractDisplayDimensions(display) ?: return@forEach
+            if (min(dims.widthPx, dims.heightPx) < 400) return@forEach
             when (classifyAspectRatio(dims.widthPx, dims.heightPx)) {
                 FoldDisplayTarget.COVER_SCREEN -> if (cover == null) cover = dims
                 FoldDisplayTarget.MAIN_UNFOLDED -> if (main == null) main = dims
@@ -106,24 +115,21 @@ object FoldPostureMonitor {
         }
 
         val (rawW, rawH) = getDisplayPixelSize(context)
-        val activePortrait = ScreenDimensions(
-            widthPx = min(rawW, rawH).coerceAtLeast(1),
-            heightPx = max(rawW, rawH).coerceAtLeast(1)
-        )
-        when (classifyAspectRatio(activePortrait.widthPx, activePortrait.heightPx)) {
-            FoldDisplayTarget.COVER_SCREEN -> cover = activePortrait
-            FoldDisplayTarget.MAIN_UNFOLDED -> main = activePortrait
+        val activeScreen = orientForDisplayTarget(rawW, rawH)
+        when (classifyAspectRatio(activeScreen.widthPx, activeScreen.heightPx)) {
+            FoldDisplayTarget.COVER_SCREEN -> cover = activeScreen
+            FoldDisplayTarget.MAIN_UNFOLDED -> main = activeScreen
         }
 
         return DetectedDeviceScreens(
             cover = cover,
             main = main,
-            activeScreen = activePortrait
+            activeScreen = activeScreen
         )
     }
 
     @Suppress("DEPRECATION")
-    private fun extractPortraitDisplayDimensions(display: Display): ScreenDimensions? {
+    private fun extractDisplayDimensions(display: Display): ScreenDimensions? {
         val rawPair = runCatching {
             val mode = display.mode
             if (mode != null && mode.physicalWidth > 0 && mode.physicalHeight > 0) {
@@ -137,7 +143,7 @@ object FoldPostureMonitor {
 
         val (w, h) = rawPair
         if (w <= 0 || h <= 0) return null
-        return ScreenDimensions(widthPx = min(w, h), heightPx = max(w, h))
+        return orientForDisplayTarget(w, h)
     }
 
     fun computeFoldUiState(
@@ -150,10 +156,7 @@ object FoldPostureMonitor {
         val maxBounds = calculator.computeMaximumWindowMetrics(activity).bounds
 
         val activeTarget = classifyAspectRatio(maxBounds.width(), maxBounds.height())
-        val activeScreen = ScreenDimensions(
-            widthPx = min(maxBounds.width(), maxBounds.height()).coerceAtLeast(1),
-            heightPx = max(maxBounds.width(), maxBounds.height()).coerceAtLeast(1)
-        )
+        val activeScreen = orientForDisplayTarget(maxBounds.width(), maxBounds.height())
 
         val foldingFeature = layoutInfo?.displayFeatures
             ?.filterIsInstance<FoldingFeature>()
