@@ -13,6 +13,9 @@ import com.foldstudio.wallpaper.model.ScreenDimensions
 import com.foldstudio.wallpaper.model.WallpaperCollection
 import com.foldstudio.wallpaper.model.WallpaperItem
 import com.foldstudio.wallpaper.model.navigateAdjacentWallpaper
+import com.foldstudio.wallpaper.update.GitHubOtaUpdater
+import com.foldstudio.wallpaper.update.GitHubReleaseAsset
+import com.foldstudio.wallpaper.update.GitHubReleaseInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -354,5 +357,83 @@ class WallpaperAlignmentRendererTest {
         val fallback = WallpaperRepository.resolveActiveCollection(allCollections, "non_existent")
         assertEquals(DEFAULT_COLLECTION_ID, fallback?.id)
         assertNull(WallpaperRepository.resolveActiveCollection(emptyList(), DEFAULT_COLLECTION_ID))
+    }
+
+    @Test
+    fun gitHubOtaUpdater_compareVersions_handlesSemverPrefixesAndTags() {
+        assertTrue(GitHubOtaUpdater.compareVersions("1.0.0", "v1.0.1") > 0)
+        assertTrue(GitHubOtaUpdater.compareVersions("1.0.0", "v1.1.0") > 0)
+        assertTrue(GitHubOtaUpdater.compareVersions("1.9.0", "V2.0") > 0)
+        assertEquals(0, GitHubOtaUpdater.compareVersions("1.0.0", "v1.0.0"))
+        assertEquals(0, GitHubOtaUpdater.compareVersions("1.0", "v1.0.0-rc1"))
+        assertTrue(GitHubOtaUpdater.compareVersions("1.2.0", "v1.1.9") < 0)
+        assertEquals(listOf(2, 10, 3), GitHubOtaUpdater.normalizeVersionParts(" v2.10.3-beta1+42 "))
+    }
+
+    @Test
+    fun gitHubOtaUpdater_shouldPromptForUpdate_respectsSkippedTagAndManualFlag() {
+        val newerRelease = GitHubReleaseInfo(
+            tagName = "v1.1.0",
+            title = "Release 1.1.0",
+            releaseNotes = "OTA release notes",
+            htmlUrl = "https://github.com/InnerKobold/FoldWallpaperStudio/releases/tag/v1.1.0",
+            publishedAt = "2026-11-18T12:00:00Z",
+            isPrerelease = false,
+            apkAsset = null
+        )
+
+        assertTrue(
+            GitHubOtaUpdater.shouldPromptForUpdate(
+                installedVersion = "1.0.0",
+                release = newerRelease,
+                skippedTag = null,
+                isManualCheck = false
+            )
+        )
+        assertFalse(
+            GitHubOtaUpdater.shouldPromptForUpdate(
+                installedVersion = "1.0.0",
+                release = newerRelease,
+                skippedTag = "v1.1.0",
+                isManualCheck = false
+            )
+        )
+        assertTrue(
+            GitHubOtaUpdater.shouldPromptForUpdate(
+                installedVersion = "1.0.0",
+                release = newerRelease,
+                skippedTag = "v1.1.0",
+                isManualCheck = true
+            )
+        )
+        assertFalse(
+            GitHubOtaUpdater.shouldPromptForUpdate(
+                installedVersion = "1.1.0",
+                release = newerRelease,
+                skippedTag = null,
+                isManualCheck = true
+            )
+        )
+    }
+
+    @Test
+    fun gitHubOtaUpdater_selectBestApkAsset_prefersApkAndFormatsSize() {
+        val readme = GitHubReleaseAsset("checksums.txt", "https://example.com/checksums.txt", 512L, "text/plain")
+        val debugApk = GitHubReleaseAsset("FoldScapeStudio-v1.1.0-debug.apk", "https://example.com/debug.apk", 18_500_000L, "application/vnd.android.package-archive")
+        val releaseApk = GitHubReleaseAsset("FoldScapeStudio-v1.1.0.apk", "https://example.com/release.apk", 16_000_000L, "application/vnd.android.package-archive")
+
+        assertEquals(
+            releaseApk,
+            GitHubOtaUpdater.selectBestApkAsset(listOf(readme, debugApk, releaseApk))
+        )
+        assertEquals(
+            debugApk,
+            GitHubOtaUpdater.selectBestApkAsset(listOf(readme, debugApk))
+        )
+        assertNull(GitHubOtaUpdater.selectBestApkAsset(listOf(readme)))
+
+        assertEquals("0 KB", GitHubOtaUpdater.formatBytes(0L))
+        assertEquals("500 KB", GitHubOtaUpdater.formatBytes(512_000L))
+        assertEquals("1.5 MB", GitHubOtaUpdater.formatBytes(1_572_864L))
     }
 }

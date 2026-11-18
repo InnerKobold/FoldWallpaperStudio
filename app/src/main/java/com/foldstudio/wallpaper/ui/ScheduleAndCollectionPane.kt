@@ -31,9 +31,11 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -63,6 +65,8 @@ import com.foldstudio.wallpaper.model.RotationScheduleConfig
 import com.foldstudio.wallpaper.model.WallpaperCollection
 import com.foldstudio.wallpaper.model.WallpaperDestination
 import com.foldstudio.wallpaper.model.WallpaperItem
+import com.foldstudio.wallpaper.update.GitHubOtaUpdater
+import com.foldstudio.wallpaper.update.OtaUpdateState
 import java.text.DateFormat
 import java.util.Date
 
@@ -71,9 +75,13 @@ import java.util.Date
 fun ScheduleControlCard(
     config: RotationScheduleConfig,
     isLiveEngineActive: Boolean,
+    installedVersionName: String,
+    otaState: OtaUpdateState,
     onConfigChange: (RotationScheduleConfig) -> Unit,
     onApplyActiveWallpaper: () -> Unit,
     onEnableLiveEngine: () -> Unit,
+    onCheckForUpdatesNow: () -> Unit,
+    onOpenUpdateDialog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -333,6 +341,176 @@ fun ScheduleControlCard(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            val (otaBadgeLabel, otaBadgeContainer, otaBadgeContent) = when (otaState) {
+                is OtaUpdateState.Checking -> Triple(
+                    "CHECKING",
+                    MaterialTheme.colorScheme.primaryContainer,
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                is OtaUpdateState.UpdateAvailable,
+                is OtaUpdateState.Downloading,
+                is OtaUpdateState.ReadyToInstall -> Triple(
+                    "UPDATE READY",
+                    MaterialTheme.colorScheme.primaryContainer,
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                is OtaUpdateState.Error -> Triple(
+                    "ERROR",
+                    MaterialTheme.colorScheme.errorContainer,
+                    MaterialTheme.colorScheme.onErrorContainer
+                )
+                is OtaUpdateState.UpToDate -> Triple(
+                    if (otaState.latestCheckedTag != null) "UP TO DATE" else "NO RELEASES",
+                    MaterialTheme.colorScheme.surfaceVariant,
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                is OtaUpdateState.Idle -> Triple(
+                    "IDLE",
+                    MaterialTheme.colorScheme.surfaceVariant,
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SystemUpdate,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Column {
+                        Text(
+                            text = "Over-The-Air Updates (GitHub)",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = "v$installedVersionName • ${GitHubOtaUpdater.GITHUB_REPO_SLUG}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                StatusBadge(
+                    text = otaBadgeLabel,
+                    container = otaBadgeContainer,
+                    content = otaBadgeContent
+                )
+            }
+
+            val otaSummary = when (otaState) {
+                is OtaUpdateState.Checking -> "Checking GitHub Releases for updates..."
+                is OtaUpdateState.UpdateAvailable ->
+                    "New version available: ${otaState.release.tagName}"
+                is OtaUpdateState.Downloading ->
+                    "Downloading ${otaState.release.tagName}..."
+                is OtaUpdateState.ReadyToInstall ->
+                    "Update ${otaState.release.tagName} downloaded and ready to install"
+                is OtaUpdateState.UpToDate -> {
+                    val checkedTime = DateFormat.getTimeInstance(DateFormat.SHORT)
+                        .format(Date(otaState.checkedAtMillis))
+                    if (otaState.latestCheckedTag != null) {
+                        "Latest release ${otaState.latestCheckedTag} installed • Checked $checkedTime"
+                    } else {
+                        "No published releases yet on GitHub • Checked $checkedTime"
+                    }
+                }
+                is OtaUpdateState.Error -> otaState.message
+                is OtaUpdateState.Idle -> null
+            }
+            if (otaSummary != null) {
+                Text(
+                    text = otaSummary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (otaState is OtaUpdateState.Error) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Check for Updates on Launch",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "Checks GitHub Releases automatically when opening the app",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = config.checkUpdatesOnLaunch,
+                    onCheckedChange = { enabled ->
+                        onConfigChange(config.copy(checkUpdatesOnLaunch = enabled))
+                    }
+                )
+            }
+
+            val hasActionableUpdate = otaState is OtaUpdateState.UpdateAvailable ||
+                otaState is OtaUpdateState.Downloading ||
+                otaState is OtaUpdateState.ReadyToInstall
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onCheckForUpdatesNow,
+                    enabled = otaState !is OtaUpdateState.Checking &&
+                        otaState !is OtaUpdateState.Downloading,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (otaState is OtaUpdateState.Checking) "Checking..." else "Check GitHub Now",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (hasActionableUpdate) {
+                    Button(
+                        onClick = onOpenUpdateDialog,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SystemUpdate,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Install Update",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

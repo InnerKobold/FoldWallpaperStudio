@@ -865,6 +865,8 @@ class WallpaperRepository private constructor(context: Context) {
         put("detectedMainWidth", c.detectedMainWidth)
         put("detectedMainHeight", c.detectedMainHeight)
         put("activeCollectionId", c.activeCollectionId)
+        put("checkUpdatesOnLaunch", c.checkUpdatesOnLaunch)
+        put("skippedUpdateTag", c.skippedUpdateTag)
     }
 
     private fun parseSchedule(obj: JSONObject): RotationScheduleConfig {
@@ -907,6 +909,11 @@ class WallpaperRepository private constructor(context: Context) {
         val mainH = if (obj.isNull("detectedMainHeight")) null else obj.optInt("detectedMainHeight")
         val activeColId = obj.optString("activeCollectionId", DEFAULT_COLLECTION_ID)
             .takeIf { it.isNotBlank() } ?: DEFAULT_COLLECTION_ID
+        val skippedUpdateTag = if (obj.isNull("skippedUpdateTag")) {
+            null
+        } else {
+            obj.optString("skippedUpdateTag").takeIf { it.isNotBlank() }
+        }
         return RotationScheduleConfig(
             isAutoRotateEnabled = obj.optBoolean("isAutoRotateEnabled", false),
             cadence = cadence,
@@ -922,7 +929,9 @@ class WallpaperRepository private constructor(context: Context) {
             detectedCoverHeight = coverH?.takeIf { it > 0 },
             detectedMainWidth = mainW?.takeIf { it > 0 },
             detectedMainHeight = mainH?.takeIf { it > 0 },
-            activeCollectionId = activeColId
+            activeCollectionId = activeColId,
+            checkUpdatesOnLaunch = obj.optBoolean("checkUpdatesOnLaunch", true),
+            skippedUpdateTag = skippedUpdateTag
         )
     }
 

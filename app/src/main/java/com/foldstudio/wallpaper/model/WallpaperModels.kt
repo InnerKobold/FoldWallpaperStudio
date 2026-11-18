@@ -221,7 +221,9 @@ data class RotationScheduleConfig(
     val detectedCoverHeight: Int? = null,
     val detectedMainWidth: Int? = null,
     val detectedMainHeight: Int? = null,
-    val activeCollectionId: String = DEFAULT_COLLECTION_ID
+    val activeCollectionId: String = DEFAULT_COLLECTION_ID,
+    val checkUpdatesOnLaunch: Boolean = true,
+    val skippedUpdateTag: String? = null
 ) {
     fun dimensionsFor(target: FoldDisplayTarget): ScreenDimensions {
         if (dimensionProfile == DeviceDimensionProfile.Z_FOLD_8) {

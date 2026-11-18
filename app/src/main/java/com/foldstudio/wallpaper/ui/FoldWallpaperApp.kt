@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
@@ -127,6 +128,9 @@ import com.foldstudio.wallpaper.model.ScreenDimensions
 import com.foldstudio.wallpaper.model.WallpaperCollection
 import com.foldstudio.wallpaper.model.WallpaperItem
 import com.foldstudio.wallpaper.model.navigateAdjacentWallpaper
+import com.foldstudio.wallpaper.update.GitHubOtaUpdater
+import com.foldstudio.wallpaper.update.GitHubReleaseInfo
+import com.foldstudio.wallpaper.update.OtaUpdateState
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -171,6 +175,12 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
     var showRenameCollectionDialog by rememberSaveable { mutableStateOf(false) }
     var showDeleteCollectionDialog by rememberSaveable { mutableStateOf(false) }
 
+    val otaUpdater = remember { GitHubOtaUpdater.getInstance(context) }
+    val otaState by otaUpdater.state.collectAsState()
+    val installedVersionName = remember(otaUpdater) { otaUpdater.getInstalledVersionName() }
+    var hasCheckedOtaOnLaunch by rememberSaveable { mutableStateOf(false) }
+    var showOtaDialog by rememberSaveable { mutableStateOf(false) }
+
     val activeCollection = collections.firstOrNull { it.id == scheduleConfig.activeCollectionId }
         ?: collections.firstOrNull()
 
@@ -178,10 +188,48 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 isLiveEngineActive = WallpaperApplier.isLiveWallpaperActive(context)
+                otaUpdater.onAppResumed(activity)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!hasCheckedOtaOnLaunch) {
+            hasCheckedOtaOnLaunch = true
+            if (scheduleConfig.checkUpdatesOnLaunch) {
+                otaUpdater.checkForUpdates(
+                    isManual = false,
+                    skippedTag = scheduleConfig.skippedUpdateTag
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(otaState) {
+        when (val st = otaState) {
+            is OtaUpdateState.UpdateAvailable,
+            is OtaUpdateState.Downloading,
+            is OtaUpdateState.ReadyToInstall -> {
+                showOtaDialog = true
+            }
+            is OtaUpdateState.UpToDate -> {
+                if (st.isManual) {
+                    val suffix = st.latestCheckedTag?.let { " (latest: $it)" }
+                        ?: " (no published releases yet)"
+                    snackbarHostState.showSnackbar(
+                        "FoldScape Studio v${st.currentVersion} is up to date$suffix"
+                    )
+                }
+            }
+            is OtaUpdateState.Error -> {
+                if (st.isManual) {
+                    snackbarHostState.showSnackbar("Update check failed: ${st.message}")
+                }
+            }
+            else -> Unit
+        }
     }
 
     LaunchedEffect(items, scheduleConfig.currentWallpaperId) {
@@ -405,6 +453,19 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
         }
     }
 
+    val onCheckForUpdatesNow: () -> Unit = {
+        coroutineScope.launch {
+            otaUpdater.checkForUpdates(
+                isManual = true,
+                skippedTag = scheduleConfig.skippedUpdateTag
+            )
+        }
+    }
+
+    val hasUpdateAvailable = otaState is OtaUpdateState.UpdateAvailable ||
+        otaState is OtaUpdateState.Downloading ||
+        otaState is OtaUpdateState.ReadyToInstall
+
     val isExpanded = foldUiState.windowWidthDp >= 600f
     val isTabletop = foldUiState.posture == FoldPosture.TABLETOP_HALF_OPENED
 
@@ -414,6 +475,8 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
             StudioTopBar(
                 foldUiState = foldUiState,
                 isExpanded = isExpanded,
+                hasUpdateAvailable = hasUpdateAvailable,
+                onOpenUpdateDialog = { showOtaDialog = true },
                 onRotateNow = onRotateNow,
                 onAddPhotos = openSourcePickerDialog
             )
@@ -484,6 +547,8 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
                         selectedItem = selectedItem,
                         scheduleConfig = scheduleConfig,
                         isLiveEngineActive = isLiveEngineActive,
+                        installedVersionName = installedVersionName,
+                        otaState = otaState,
                         editingTarget = editingTarget,
                         showRuleOfThirds = showRuleOfThirds,
                         showHomeOverlay = showHomeOverlay,
@@ -501,6 +566,8 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
                         onApplyItem = { item -> onApplyItemNow(item, editingTarget) },
                         onConfigChange = onConfigChange,
                         onEnableLiveEngine = { WallpaperApplier.openLiveWallpaperChooser(context) },
+                        onCheckForUpdatesNow = onCheckForUpdatesNow,
+                        onOpenUpdateDialog = { showOtaDialog = true },
                         onSelectCollection = { col ->
                             repository.selectCollection(col.id)
                             selectedItemId = col.currentWallpaperId ?: col.items.firstOrNull()?.id
@@ -532,6 +599,8 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
                             selectedItemId = selectedItem?.id,
                             scheduleConfig = scheduleConfig,
                             isLiveEngineActive = isLiveEngineActive,
+                            installedVersionName = installedVersionName,
+                            otaState = otaState,
                             onConfigChange = onConfigChange,
                             onApplyActiveWallpaper = {
                                 val active = repository.getActiveOrFirstItem()
@@ -542,6 +611,8 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
                             onEnableLiveEngine = {
                                 WallpaperApplier.openLiveWallpaperChooser(context)
                             },
+                            onCheckForUpdatesNow = onCheckForUpdatesNow,
+                            onOpenUpdateDialog = { showOtaDialog = true },
                             onSelectCollection = { col ->
                                 repository.selectCollection(col.id)
                                 selectedItemId = col.currentWallpaperId ?: col.items.firstOrNull()?.id
@@ -695,6 +766,8 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
                                 ScheduleControlCard(
                                     config = scheduleConfig,
                                     isLiveEngineActive = isLiveEngineActive,
+                                    installedVersionName = installedVersionName,
+                                    otaState = otaState,
                                     onConfigChange = onConfigChange,
                                     onApplyActiveWallpaper = {
                                         val active = repository.getActiveOrFirstItem()
@@ -704,7 +777,9 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
                                     },
                                     onEnableLiveEngine = {
                                         WallpaperApplier.openLiveWallpaperChooser(context)
-                                    }
+                                    },
+                                    onCheckForUpdatesNow = onCheckForUpdatesNow,
+                                    onOpenUpdateDialog = { showOtaDialog = true }
                                 )
                             }
                         }
@@ -780,7 +855,226 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
                 }
             )
         }
+
+        if (showOtaDialog) {
+            OtaUpdateDialog(
+                otaState = otaState,
+                installedVersionName = installedVersionName,
+                onDismiss = { showOtaDialog = false },
+                onDownloadAndInstall = { release ->
+                    coroutineScope.launch {
+                        otaUpdater.downloadAndInstall(activity, release)
+                    }
+                },
+                onInstallOrRequestPermission = {
+                    otaUpdater.installOrRequestPermission(activity)
+                },
+                onOpenReleaseInBrowser = { url ->
+                    otaUpdater.openReleaseInBrowser(activity, url)
+                },
+                onSkipVersion = { release ->
+                    repository.updateScheduleConfig(
+                        scheduleConfig.copy(skippedUpdateTag = release.tagName)
+                    )
+                    otaUpdater.markReleaseSkipped(release)
+                    showOtaDialog = false
+                },
+                onRecheck = onCheckForUpdatesNow
+            )
+        }
     }
+}
+
+@Composable
+private fun OtaUpdateDialog(
+    otaState: OtaUpdateState,
+    installedVersionName: String,
+    onDismiss: () -> Unit,
+    onDownloadAndInstall: (GitHubReleaseInfo) -> Unit,
+    onInstallOrRequestPermission: () -> Unit,
+    onOpenReleaseInBrowser: (String) -> Unit,
+    onSkipVersion: (GitHubReleaseInfo) -> Unit,
+    onRecheck: () -> Unit
+) {
+    val activeRelease: GitHubReleaseInfo? = when (otaState) {
+        is OtaUpdateState.UpdateAvailable -> otaState.release
+        is OtaUpdateState.Downloading -> otaState.release
+        is OtaUpdateState.ReadyToInstall -> otaState.release
+        else -> null
+    }
+
+    val titleText = when (otaState) {
+        is OtaUpdateState.UpdateAvailable -> "Update Available • ${otaState.release.tagName}"
+        is OtaUpdateState.Downloading -> "Downloading ${otaState.release.tagName}"
+        is OtaUpdateState.ReadyToInstall -> "Ready to Install ${otaState.release.tagName}"
+        is OtaUpdateState.Error -> "Update Error"
+        is OtaUpdateState.Checking -> "Checking GitHub Releases..."
+        is OtaUpdateState.UpToDate -> "Up to Date"
+        is OtaUpdateState.Idle -> "GitHub OTA Updates"
+    }
+
+    AlertDialog(
+        onDismissRequest = {
+            if (otaState !is OtaUpdateState.Downloading) {
+                onDismiss()
+            }
+        },
+        title = { Text(titleText) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (activeRelease != null) {
+                    val assetSizeLabel = activeRelease.apkAsset?.let {
+                        " • APK ${GitHubOtaUpdater.formatBytes(it.sizeBytes)}"
+                    } ?: " • Web Release"
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                    ) {
+                        Text(
+                            text = "v$installedVersionName → ${activeRelease.tagName}$assetSizeLabel",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    if (activeRelease.title.isNotBlank() &&
+                        !activeRelease.title.equals(activeRelease.tagName, ignoreCase = true)
+                    ) {
+                        Text(
+                            text = activeRelease.title,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 64.dp, max = 180.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .padding(10.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            Text(
+                                text = activeRelease.releaseNotes.ifBlank {
+                                    "New GitHub release published for FoldScape Studio."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    if (otaState is OtaUpdateState.Downloading) {
+                        val total = otaState.totalBytes
+                        val downloaded = otaState.downloadedBytes
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (total > 0L) {
+                                val fraction = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                                val pct = (fraction * 100f).roundToInt()
+                                LinearProgressIndicator(
+                                    progress = { fraction },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text(
+                                    text = "Downloaded ${GitHubOtaUpdater.formatBytes(downloaded)} of ${GitHubOtaUpdater.formatBytes(total)} ($pct%)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                Text(
+                                    text = "Downloaded ${GitHubOtaUpdater.formatBytes(downloaded)}...",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    if (otaState is OtaUpdateState.ReadyToInstall) {
+                        Text(
+                            text = if (otaState.needsInstallPermission) {
+                                "Allow FoldScape Studio to install app updates in Android Settings, then return to complete installation."
+                            } else {
+                                "APK verified and ready. Tap Install APK to launch Android's package installer."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                } else {
+                    Text(
+                        text = when (otaState) {
+                            is OtaUpdateState.Error -> otaState.message
+                            is OtaUpdateState.UpToDate ->
+                                "FoldScape Studio v$installedVersionName is up to date."
+                            else -> "Checking ${GitHubOtaUpdater.GITHUB_REPO_SLUG} for releases..."
+                        },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            when (otaState) {
+                is OtaUpdateState.UpdateAvailable -> {
+                    val release = otaState.release
+                    if (release.apkAsset != null) {
+                        Button(onClick = { onDownloadAndInstall(release) }) {
+                            Text("Download & Install")
+                        }
+                    } else {
+                        Button(onClick = { onOpenReleaseInBrowser(release.htmlUrl) }) {
+                            Text("Open on GitHub")
+                        }
+                    }
+                }
+                is OtaUpdateState.Downloading -> {
+                    Button(onClick = {}, enabled = false) {
+                        Text("Downloading...")
+                    }
+                }
+                is OtaUpdateState.ReadyToInstall -> {
+                    Button(onClick = onInstallOrRequestPermission) {
+                        Text(
+                            if (otaState.needsInstallPermission) "Allow & Install"
+                            else "Install APK"
+                        )
+                    }
+                }
+                is OtaUpdateState.Error -> {
+                    Button(onClick = onRecheck) {
+                        Text("Retry")
+                    }
+                }
+                else -> {
+                    Button(onClick = onDismiss) {
+                        Text("OK")
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (otaState is OtaUpdateState.UpdateAvailable) {
+                    TextButton(onClick = { onSkipVersion(otaState.release) }) {
+                        Text("Skip Version")
+                    }
+                }
+                if (otaState !is OtaUpdateState.Downloading) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Later")
+                    }
+                }
+            }
+        }
+    )
 }
 
 @Composable
@@ -997,6 +1291,8 @@ private fun SourceOptionRow(
 private fun StudioTopBar(
     foldUiState: FoldUiState,
     isExpanded: Boolean,
+    hasUpdateAvailable: Boolean,
+    onOpenUpdateDialog: () -> Unit,
     onRotateNow: () -> Unit,
     onAddPhotos: () -> Unit
 ) {
@@ -1056,6 +1352,21 @@ private fun StudioTopBar(
         },
         actions = {
             if (isExpanded) {
+                if (hasUpdateAvailable) {
+                    FilledTonalButton(
+                        onClick = onOpenUpdateDialog,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.SystemUpdate,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Update")
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
                 OutlinedButton(
                     onClick = onRotateNow,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
@@ -1083,6 +1394,15 @@ private fun StudioTopBar(
                     Text("Add Photos")
                 }
             } else {
+                if (hasUpdateAvailable) {
+                    IconButton(onClick = onOpenUpdateDialog) {
+                        Icon(
+                            Icons.Default.SystemUpdate,
+                            contentDescription = "App Update Available",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
                 IconButton(onClick = onRotateNow) {
                     Icon(Icons.Default.Refresh, contentDescription = "Rotate Now")
                 }
@@ -1102,9 +1422,13 @@ private fun LeftCollectionAndSchedulePane(
     selectedItemId: String?,
     scheduleConfig: RotationScheduleConfig,
     isLiveEngineActive: Boolean,
+    installedVersionName: String,
+    otaState: OtaUpdateState,
     onConfigChange: (RotationScheduleConfig) -> Unit,
     onApplyActiveWallpaper: () -> Unit,
     onEnableLiveEngine: () -> Unit,
+    onCheckForUpdatesNow: () -> Unit,
+    onOpenUpdateDialog: () -> Unit,
     onSelectCollection: (WallpaperCollection) -> Unit,
     onCreateCollection: () -> Unit,
     onRenameCollection: () -> Unit,
@@ -1128,9 +1452,13 @@ private fun LeftCollectionAndSchedulePane(
             ScheduleControlCard(
                 config = scheduleConfig,
                 isLiveEngineActive = isLiveEngineActive,
+                installedVersionName = installedVersionName,
+                otaState = otaState,
                 onConfigChange = onConfigChange,
                 onApplyActiveWallpaper = onApplyActiveWallpaper,
-                onEnableLiveEngine = onEnableLiveEngine
+                onEnableLiveEngine = onEnableLiveEngine,
+                onCheckForUpdatesNow = onCheckForUpdatesNow,
+                onOpenUpdateDialog = onOpenUpdateDialog
             )
         }
         item {
@@ -1181,6 +1509,8 @@ private fun TabletopStudioLayout(
     selectedItem: WallpaperItem?,
     scheduleConfig: RotationScheduleConfig,
     isLiveEngineActive: Boolean,
+    installedVersionName: String,
+    otaState: OtaUpdateState,
     editingTarget: FoldDisplayTarget,
     showRuleOfThirds: Boolean,
     showHomeOverlay: Boolean,
@@ -1194,6 +1524,8 @@ private fun TabletopStudioLayout(
     onApplyItem: (WallpaperItem) -> Unit,
     onConfigChange: (RotationScheduleConfig) -> Unit,
     onEnableLiveEngine: () -> Unit,
+    onCheckForUpdatesNow: () -> Unit,
+    onOpenUpdateDialog: () -> Unit,
     onSelectCollection: (WallpaperCollection) -> Unit,
     onCreateCollection: () -> Unit,
     onRenameCollection: () -> Unit,
@@ -1346,11 +1678,15 @@ private fun TabletopStudioLayout(
                         ScheduleControlCard(
                             config = scheduleConfig,
                             isLiveEngineActive = isLiveEngineActive,
+                            installedVersionName = installedVersionName,
+                            otaState = otaState,
                             onConfigChange = onConfigChange,
                             onApplyActiveWallpaper = {
                                 selectedItem?.let(onApplyItem)
                             },
-                            onEnableLiveEngine = onEnableLiveEngine
+                            onEnableLiveEngine = onEnableLiveEngine,
+                            onCheckForUpdatesNow = onCheckForUpdatesNow,
+                            onOpenUpdateDialog = onOpenUpdateDialog
                         )
                     }
                 }
