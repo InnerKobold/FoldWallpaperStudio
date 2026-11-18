@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Soft drop shadow under folded frame -->
+    <path android:pathData="M36,34 L54,36 L72,34 C77.5,34 82,38.5 82,44 L82,72 C82,77.5 77.5,82 72,82 L54,80 L36,82 C30.5,82 26,77.5 26,72 L26,44 C26,38.5 30.5,34 36,34 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="83"
+                android:startX="54"
+                android:startY="35"
+                android:type="linear">
+                <item
+                    android:color="#1A051042"
+                    android:offset="0.0" />
+                <item
+                    android:color="#4D051042"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Left Fold Panel (Cover / Frosted Sky Wing) -->
+    <path android:pathData="M36,30 L54,32.5 L54,75.5 L36,78 C31.0,78 27,74.0 27,69 L27,39 C27,34.0 31.0,30 36,30 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="76"
+                android:startX="27"
+                android:startY="30"
+                android:type="linear">
+                <item
+                    android:color="#E0F6FF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#90D5FF"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Right Fold Panel (Main Unfolded Luminous Wing) -->
+    <path android:pathData="M54,32.5 L72,30 C77.0,30 81,34.0 81,39 L81,69 C81,74.0 77.0,78 72,78 L54,75.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="81"
+                android:endY="78"
+                android:startX="54"
+                android:startY="30"
+                android:type="linear">
+                <item
+                    android:color="#FFFFFF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#E6F2FF"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Clipped Inner Wallpaper Artwork across Both Folded Wings -->
+    <group>
+        <clip-path android:pathData="M36.5,32.5 L54,34.8 L71.5,32.5 C75.4,32.5 78.5,35.6 78.5,39.5 L78.5,68.5 C78.5,72.4 75.4,75.5 71.5,75.5 L54,73.2 L36.5,75.5 C32.6,75.5 29.5,72.4 29.5,68.5 L29.5,39.5 C29.5,35.6 32.6,32.5 36.5,32.5 Z" />
+
+        <!-- Subtle inner sky tint across the unfolded canvas -->
+        <path android:pathData="M29,32h50v45h-50z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="78"
+                    android:endY="76"
+                    android:startX="30"
+                    android:startY="32"
+                    android:type="linear">
+                    <item
+                        android:color="#221750FF"
+                        android:offset="0.0" />
+                    <item
+                        android:color="#08FFFFFF"
+                        android:offset="0.55" />
+                    <item
+                        android:color="#1A00C2FF"
+                        android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Back Mountain / Wave Curve spanning both panels -->
+        <path android:pathData="M28,58 C35,51 44,50 54,56 C63,61 70,50 80,56 L80,78 L28,78 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="78"
+                    android:endY="76"
+                    android:startX="30"
+                    android:startY="50"
+                    android:type="linear">
+                    <item
+                        android:color="#38BDF8"
+                        android:offset="0.0" />
+                    <item
+                        android:color="#00A8E8"
+                        android:offset="0.55" />
+                    <item
+                        android:color="#1D6BFF"
+                        android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Foreground Deep Cobalt Ridge spanning fold hinge -->
+        <path android:pathData="M28,67 C37,63 46,66 54,62 C63,58 71,65 80,60 L80,78 L28,78 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="78"
+                    android:endY="77"
+                    android:startX="30"
+                    android:startY="59"
+                    android:type="linear">
+                    <item
+                        android:color="#1750FF"
+                        android:offset="0.0" />
+                    <item
+                        android:color="#1E3A8A"
+                        android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Warm Golden-Coral One UI Sun Disc in Right Panel -->
+        <path android:pathData="M67.5,39.5 A5.2,5.2 0 1,1 67.49,39.5 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="71"
+                    android:endY="49"
+                    android:startX="64"
+                    android:startY="40"
+                    android:type="linear">
+                    <item
+                        android:color="#FFE066"
+                        android:offset="0.0" />
+                    <item
+                        android:color="#FF6B4A"
+                        android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Crisp 4-point One UI Sparkle Accent in Left Panel (cadence / dynamic sync cue) -->
+        <path
+            android:fillColor="#1750FF"
+            android:pathData="M41.5,40.0 C41.9,42.7 42.8,43.6 45.5,44.0 C42.8,44.4 41.9,45.3 41.5,48.0 C41.1,45.3 40.2,44.4 37.5,44.0 C40.2,43.6 41.1,42.7 41.5,40.0 Z" />
+
+        <!-- Subtle Center Fold Crease Shadow -->
+        <path android:pathData="M51.5,32 L54.2,32 L54.2,76 L51.5,76 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="54.2"
+                    android:endY="54"
+                    android:startX="51.5"
+                    android:startY="54"
+                    android:type="linear">
+                    <item
+                        android:color="#00091E5A"
+                        android:offset="0.0" />
+                    <item
+                        android:color="#33091E5A"
+                        android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+
+    <!-- Subtle hinge specular edge highlight along x = 54 -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,32.7 L54,75.3"
+        android:strokeWidth="0.9"
+        android:strokeColor="#AAFFFFFF" />
+</vector>

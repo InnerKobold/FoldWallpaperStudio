@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Monochrome foldable frame + cutout sun, sparkle, crease, and wave for One UI Color Palette -->
+    <path
+        android:fillColor="#000000"
+        android:fillType="evenOdd"
+        android:pathData="
+            M36,30 L53.4,32.4 L53.4,75.6 L36,78 C31.0,78 27,74.0 27,69 L27,39 C27,34.0 31.0,30 36,30 Z
+            M54.6,32.4 L72,30 C77.0,30 81,34.0 81,39 L81,69 C81,74.0 77.0,78 72,78 L54.6,75.6 Z
+            M67.5,39.5 A5.0,5.0 0 1,1 67.49,39.5 Z
+            M41.5,40.0 C41.9,42.7 42.8,43.6 45.5,44.0 C42.8,44.4 41.9,45.3 41.5,48.0 C41.1,45.3 40.2,44.4 37.5,44.0 C40.2,43.6 41.1,42.7 41.5,40.0 Z
+            M30,58 C36,52 44,51 53.4,56.5 L53.4,72.5 L36.5,74.8 C32.9,74.8 30,71.9 30,68.3 Z
+            M54.6,56.5 C63,60.5 70,51.5 78,56.5 L78,68.3 C78,71.9 75.1,74.8 71.5,74.8 L54.6,72.5 Z" />
+</vector>

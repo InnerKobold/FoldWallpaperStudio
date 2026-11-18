@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FoldScape Studio</string>
+    <string name="live_wallpaper_label">FoldScape Z Fold Engine</string>
+    <string name="live_wallpaper_description">Foldable-aware wallpaper engine that switches per-picture Cover Screen and Main Unfolded alignments on Galaxy Z Fold devices.</string>
+</resources>
