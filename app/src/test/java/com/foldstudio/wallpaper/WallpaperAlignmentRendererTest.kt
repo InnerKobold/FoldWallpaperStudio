@@ -1,6 +1,7 @@
 package com.foldstudio.wallpaper
 
 import com.foldstudio.wallpaper.data.WallpaperRepository
+import com.foldstudio.wallpaper.engine.ScreenLockWallpaperMonitor
 import com.foldstudio.wallpaper.engine.WallpaperAlignmentRenderer
 import com.foldstudio.wallpaper.foldable.FoldPostureMonitor
 import com.foldstudio.wallpaper.model.DEFAULT_COLLECTION_ID
@@ -435,5 +436,37 @@ class WallpaperAlignmentRendererTest {
         assertEquals("0 KB", GitHubOtaUpdater.formatBytes(0L))
         assertEquals("500 KB", GitHubOtaUpdater.formatBytes(512_000L))
         assertEquals("1.5 MB", GitHubOtaUpdater.formatBytes(1_572_864L))
+    }
+
+    @Test
+    fun screenLockWallpaperMonitor_shouldTriggerLockRotation_respectsToggleAndDebounce() {
+        assertFalse(
+            ScreenLockWallpaperMonitor.shouldTriggerLockRotation(
+                rotateOnScreenLock = false,
+                nowMillis = 5_000L,
+                lastLockRotationMillis = 0L
+            )
+        )
+        assertTrue(
+            ScreenLockWallpaperMonitor.shouldTriggerLockRotation(
+                rotateOnScreenLock = true,
+                nowMillis = 5_000L,
+                lastLockRotationMillis = 0L
+            )
+        )
+        assertFalse(
+            ScreenLockWallpaperMonitor.shouldTriggerLockRotation(
+                rotateOnScreenLock = true,
+                nowMillis = 6_000L,
+                lastLockRotationMillis = 5_000L
+            )
+        )
+        assertTrue(
+            ScreenLockWallpaperMonitor.shouldTriggerLockRotation(
+                rotateOnScreenLock = true,
+                nowMillis = 6_500L,
+                lastLockRotationMillis = 5_000L
+            )
+        )
     }
 }

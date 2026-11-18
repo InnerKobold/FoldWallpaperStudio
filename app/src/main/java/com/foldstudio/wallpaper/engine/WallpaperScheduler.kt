@@ -14,6 +14,7 @@ object WallpaperScheduler {
     private const val UNIQUE_WORK_NAME = "foldscape_wallpaper_rotation"
 
     fun syncSchedule(context: Context, config: RotationScheduleConfig) {
+        ScreenLockWallpaperMonitor.ensureRegistered(context.applicationContext)
         val workManager = WorkManager.getInstance(context)
         if (!config.isAutoRotateEnabled) {
             workManager.cancelUniqueWork(UNIQUE_WORK_NAME)

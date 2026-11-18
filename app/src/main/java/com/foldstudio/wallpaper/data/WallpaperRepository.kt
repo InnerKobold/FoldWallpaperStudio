@@ -867,6 +867,7 @@ class WallpaperRepository private constructor(context: Context) {
         put("activeCollectionId", c.activeCollectionId)
         put("checkUpdatesOnLaunch", c.checkUpdatesOnLaunch)
         put("skippedUpdateTag", c.skippedUpdateTag)
+        put("rotateOnScreenLock", c.rotateOnScreenLock)
     }
 
     private fun parseSchedule(obj: JSONObject): RotationScheduleConfig {
@@ -931,7 +932,8 @@ class WallpaperRepository private constructor(context: Context) {
             detectedMainHeight = mainH?.takeIf { it > 0 },
             activeCollectionId = activeColId,
             checkUpdatesOnLaunch = obj.optBoolean("checkUpdatesOnLaunch", true),
-            skippedUpdateTag = skippedUpdateTag
+            skippedUpdateTag = skippedUpdateTag,
+            rotateOnScreenLock = obj.optBoolean("rotateOnScreenLock", false)
         )
     }
 

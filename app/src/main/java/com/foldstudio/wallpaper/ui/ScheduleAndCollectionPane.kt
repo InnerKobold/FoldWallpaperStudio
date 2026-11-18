@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shuffle
@@ -256,6 +257,20 @@ fun ScheduleControlCard(
                             label = { Text(interval.shortLabel) }
                         )
                     }
+                    FilterChip(
+                        selected = config.rotateOnScreenLock,
+                        onClick = {
+                            onConfigChange(config.copy(rotateOnScreenLock = !config.rotateOnScreenLock))
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Lock,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text("On Lock") }
+                    )
                 }
             }
 
@@ -289,6 +304,31 @@ fun ScheduleControlCard(
                         modifier = Modifier.weight(1f)
                     )
                 }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Change on Phone Lock",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "Rotates to the next wallpaper every time the phone is locked",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = config.rotateOnScreenLock,
+                    onCheckedChange = { enabled ->
+                        onConfigChange(config.copy(rotateOnScreenLock = enabled))
+                    }
+                )
             }
 
             Row(

@@ -20,6 +20,11 @@ import kotlinx.coroutines.launch
 
 class FoldWallpaperService : WallpaperService() {
 
+    override fun onCreate() {
+        super.onCreate()
+        ScreenLockWallpaperMonitor.ensureRegistered(applicationContext)
+    }
+
     override fun onCreateEngine(): Engine = FoldEngine()
 
     inner class FoldEngine : Engine() {
