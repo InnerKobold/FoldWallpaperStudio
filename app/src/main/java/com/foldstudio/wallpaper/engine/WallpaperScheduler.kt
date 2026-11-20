@@ -36,11 +36,8 @@ object WallpaperScheduler {
     suspend fun rotateNow(context: Context): Result<WallpaperItem> {
         val repo = WallpaperRepository.getInstance(context)
         val config = repo.scheduleConfig.value
-        val nextItem = WallpaperRepository.selectNextWallpaper(
-            currentId = config.currentWallpaperId,
-            items = repo.items.value,
-            shuffle = config.shuffleOrder
-        ) ?: return Result.failure(IllegalStateException("No enabled wallpapers in collection"))
+        val nextItem = repo.selectAndAdvanceNextWallpaper()
+            ?: return Result.failure(IllegalStateException("No enabled wallpapers in collection"))
 
         val applyResult = WallpaperApplier.applyWallpaper(
             context = context,

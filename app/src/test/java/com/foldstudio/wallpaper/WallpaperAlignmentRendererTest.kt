@@ -469,4 +469,49 @@ class WallpaperAlignmentRendererTest {
             )
         )
     }
+
+    @Test
+    fun selectNextWallpaperWithQueue_shufflesCollectionStepsThroughAllBeforeReshuffling() {
+        val items = listOf(
+            WallpaperItem("a", "file:///a", "A", 1L, 0, enabled = true),
+            WallpaperItem("b", "file:///b", "B", 2L, 1, enabled = true),
+            WallpaperItem("c", "file:///c", "C", 3L, 2, enabled = true),
+            WallpaperItem("d", "file:///d", "D", 4L, 3, enabled = true),
+            WallpaperItem("e", "file:///e", "E", 5L, 4, enabled = true),
+            WallpaperItem("disabled", "file:///dis", "Disabled", 6L, 5, enabled = false)
+        )
+        val expectedIds = setOf("a", "b", "c", "d", "e")
+        val rng = Random(1234)
+
+        var currentId: String? = "a"
+        var queue = emptyList<String>()
+        var previousCycleLastId: String? = null
+
+        repeat(3) { cycleIdx ->
+            val visitedInCycle = mutableListOf<String>()
+            repeat(expectedIds.size) { stepIdx ->
+                val selection = WallpaperRepository.selectNextWallpaperWithQueue(
+                    currentId = currentId,
+                    items = items,
+                    shuffle = true,
+                    currentShuffleQueueIds = queue,
+                    random = rng
+                )!!
+                assertEquals(expectedIds.size - 1 - stepIdx, selection.remainingShuffleQueueIds.size)
+                assertNotEquals(currentId, selection.item.id)
+                visitedInCycle.add(selection.item.id)
+                currentId = selection.item.id
+                queue = selection.remainingShuffleQueueIds
+            }
+
+            assertEquals(expectedIds.size, visitedInCycle.size)
+            assertEquals(expectedIds, visitedInCycle.toSet())
+            assertTrue(queue.isEmpty())
+
+            if (cycleIdx > 0 && previousCycleLastId != null) {
+                assertFalse(previousCycleLastId in visitedInCycle.take(expectedIds.size / 2))
+            }
+            previousCycleLastId = visitedInCycle.last()
+        }
+    }
 }

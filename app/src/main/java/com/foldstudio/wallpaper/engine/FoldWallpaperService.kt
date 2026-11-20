@@ -106,11 +106,7 @@ class FoldWallpaperService : WallpaperService() {
             val lastUpdated = config.lastUpdatedEpochMillis ?: 0L
             val now = System.currentTimeMillis()
             if (now - lastUpdated >= intervalMillis) {
-                val nextItem = WallpaperRepository.selectNextWallpaper(
-                    currentId = config.currentWallpaperId,
-                    items = repo.items.value,
-                    shuffle = config.shuffleOrder
-                )
+                val nextItem = repo.selectAndAdvanceNextWallpaper()
                 if (nextItem != null) {
                     repo.markWallpaperApplied(nextItem.id, now)
                 }

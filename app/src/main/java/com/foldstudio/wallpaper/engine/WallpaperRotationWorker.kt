@@ -17,11 +17,7 @@ class WallpaperRotationWorker(
             return Result.success()
         }
 
-        val nextItem = WallpaperRepository.selectNextWallpaper(
-            currentId = config.currentWallpaperId,
-            items = repo.items.value,
-            shuffle = config.shuffleOrder
-        ) ?: return Result.success()
+        val nextItem = repo.selectAndAdvanceNextWallpaper() ?: return Result.success()
 
         val result = WallpaperApplier.applyWallpaper(
             context = applicationContext,

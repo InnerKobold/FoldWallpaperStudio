@@ -180,7 +180,13 @@ data class WallpaperCollection(
     val items: List<WallpaperItem> = emptyList(),
     val connectedFolderUri: String? = null,
     val connectedFolderName: String? = null,
-    val currentWallpaperId: String? = null
+    val currentWallpaperId: String? = null,
+    val shuffleQueueIds: List<String> = emptyList()
+)
+
+data class NextWallpaperSelection(
+    val item: WallpaperItem,
+    val remainingShuffleQueueIds: List<String>
 )
 
 enum class CadenceInterval(

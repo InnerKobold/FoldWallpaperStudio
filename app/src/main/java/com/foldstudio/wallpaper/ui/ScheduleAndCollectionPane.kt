@@ -304,6 +304,15 @@ fun ScheduleControlCard(
                         modifier = Modifier.weight(1f)
                     )
                 }
+                Text(
+                    text = if (config.shuffleOrder) {
+                        "Shuffles collection and steps through every picture before reshuffling"
+                    } else {
+                        "Steps through pictures in collection order"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             Row(

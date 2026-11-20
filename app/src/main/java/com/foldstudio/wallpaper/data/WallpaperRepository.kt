@@ -14,6 +14,7 @@ import com.foldstudio.wallpaper.model.CadenceInterval
 import com.foldstudio.wallpaper.model.DEFAULT_COLLECTION_ID
 import com.foldstudio.wallpaper.model.DeviceDimensionProfile
 import com.foldstudio.wallpaper.model.FoldDisplayTarget
+import com.foldstudio.wallpaper.model.NextWallpaperSelection
 import com.foldstudio.wallpaper.model.PictureAlignment
 import com.foldstudio.wallpaper.model.RotationScheduleConfig
 import com.foldstudio.wallpaper.model.ScaleMode
@@ -346,6 +347,7 @@ class WallpaperRepository private constructor(context: Context) {
             ?.takeIf { id -> updatedItems.any { it.id == id } }
             ?: updatedItems.firstOrNull()?.id
 
+        val validEnabledIds = updatedItems.filter { it.enabled }.mapTo(mutableSetOf()) { it.id }
         _items.value = updatedItems
         _collections.value = _collections.value.map { col ->
             if (col.id == activeId) {
@@ -353,7 +355,8 @@ class WallpaperRepository private constructor(context: Context) {
                     items = updatedItems,
                     connectedFolderUri = updatedFolderUri,
                     connectedFolderName = updatedFolderName,
-                    currentWallpaperId = validCurrentId
+                    currentWallpaperId = validCurrentId,
+                    shuffleQueueIds = col.shuffleQueueIds.filter { it in validEnabledIds }
                 )
             } else {
                 col
@@ -557,8 +560,40 @@ class WallpaperRepository private constructor(context: Context) {
 
     fun updateScheduleConfig(config: RotationScheduleConfig) {
         synchronized(lock) {
+            val prev = _scheduleConfig.value
+            if (config.shuffleOrder != prev.shuffleOrder) {
+                val activeId = config.activeCollectionId
+                _collections.value = _collections.value.map { col ->
+                    if (col.id == activeId) col.copy(shuffleQueueIds = emptyList()) else col
+                }
+            }
             _scheduleConfig.value = config
             persistLocked()
+        }
+    }
+
+    fun selectAndAdvanceNextWallpaper(random: Random = Random.Default): WallpaperItem? {
+        synchronized(lock) {
+            val config = _scheduleConfig.value
+            val activeCol = resolveActiveCollection(_collections.value, config.activeCollectionId)
+            val selection = selectNextWallpaperWithQueue(
+                currentId = config.currentWallpaperId,
+                items = _items.value,
+                shuffle = config.shuffleOrder,
+                currentShuffleQueueIds = activeCol?.shuffleQueueIds ?: emptyList(),
+                random = random
+            ) ?: return null
+
+            val targetColId = activeCol?.id ?: config.activeCollectionId
+            _collections.value = _collections.value.map { col ->
+                if (col.id == targetColId) {
+                    col.copy(shuffleQueueIds = selection.remainingShuffleQueueIds)
+                } else {
+                    col
+                }
+            }
+            persistLocked()
+            return selection.item
         }
     }
 
@@ -566,7 +601,14 @@ class WallpaperRepository private constructor(context: Context) {
         synchronized(lock) {
             val activeId = _scheduleConfig.value.activeCollectionId
             _collections.value = _collections.value.map { col ->
-                if (col.id == activeId) col.copy(currentWallpaperId = itemId) else col
+                if (col.id == activeId) {
+                    col.copy(
+                        currentWallpaperId = itemId,
+                        shuffleQueueIds = col.shuffleQueueIds.filterNot { it == itemId }
+                    )
+                } else {
+                    col
+                }
             }
             _scheduleConfig.value = _scheduleConfig.value.copy(
                 currentWallpaperId = itemId,
@@ -746,6 +788,9 @@ class WallpaperRepository private constructor(context: Context) {
         put("connectedFolderUri", col.connectedFolderUri)
         put("connectedFolderName", col.connectedFolderName)
         put("currentWallpaperId", col.currentWallpaperId)
+        put("shuffleQueueIds", JSONArray().apply {
+            col.shuffleQueueIds.forEach { put(it) }
+        })
         put("items", JSONArray().apply {
             col.items.forEach { put(serializeItem(it)) }
         })
@@ -774,6 +819,16 @@ class WallpaperRepository private constructor(context: Context) {
         } else {
             obj.optString("currentWallpaperId").takeIf { it.isNotBlank() }
         }
+        val queueArray = obj.optJSONArray("shuffleQueueIds")
+        val shuffleQueueIds = if (queueArray != null) {
+            buildList {
+                for (i in 0 until queueArray.length()) {
+                    queueArray.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
+        } else {
+            emptyList()
+        }
 
         return WallpaperCollection(
             id = obj.optString("id").takeIf { it.isNotBlank() } ?: "col_$fallbackIdx",
@@ -782,7 +837,8 @@ class WallpaperRepository private constructor(context: Context) {
             items = parsedItems,
             connectedFolderUri = folderUri,
             connectedFolderName = folderName,
-            currentWallpaperId = currentId ?: parsedItems.firstOrNull()?.id
+            currentWallpaperId = currentId ?: parsedItems.firstOrNull()?.id,
+            shuffleQueueIds = shuffleQueueIds
         )
     }
 
@@ -984,29 +1040,94 @@ class WallpaperRepository private constructor(context: Context) {
             }
         }
 
+        fun buildShuffledCycleIds(
+            enabledItems: List<WallpaperItem>,
+            currentId: String?,
+            random: Random = Random.Default
+        ): List<String> {
+            if (enabledItems.isEmpty()) return emptyList()
+            if (enabledItems.size == 1) return listOf(enabledItems.first().id)
+
+            val hasCurrent = currentId != null && enabledItems.any { it.id == currentId }
+            if (!hasCurrent) {
+                return enabledItems.shuffled(random).map { it.id }
+            }
+
+            val othersShuffled = enabledItems
+                .filter { it.id != currentId }
+                .shuffled(random)
+                .mapTo(mutableListOf()) { it.id }
+            val totalSize = enabledItems.size
+            val minSecondHalfIdx = (totalSize / 2).coerceAtLeast(1)
+            val insertIdx = if (minSecondHalfIdx < totalSize) {
+                random.nextInt(minSecondHalfIdx, totalSize)
+            } else {
+                othersShuffled.size
+            }
+            othersShuffled.add(insertIdx, currentId)
+            return othersShuffled
+        }
+
+        fun selectNextWallpaperWithQueue(
+            currentId: String?,
+            items: List<WallpaperItem>,
+            shuffle: Boolean,
+            currentShuffleQueueIds: List<String> = emptyList(),
+            random: Random = Random.Default
+        ): NextWallpaperSelection? {
+            val enabledItems = items.filter { it.enabled }.sortedBy { it.orderIndex }
+            if (enabledItems.isEmpty()) return null
+
+            if (!shuffle) {
+                if (enabledItems.size == 1) {
+                    return NextWallpaperSelection(
+                        item = enabledItems.first(),
+                        remainingShuffleQueueIds = emptyList()
+                    )
+                }
+                val currentIndex = enabledItems.indexOfFirst { it.id == currentId }
+                val nextItem = if (currentIndex == -1) {
+                    enabledItems.first()
+                } else {
+                    enabledItems[(currentIndex + 1) % enabledItems.size]
+                }
+                return NextWallpaperSelection(
+                    item = nextItem,
+                    remainingShuffleQueueIds = emptyList()
+                )
+            }
+
+            val enabledById = enabledItems.associateBy { it.id }
+            var filteredQueue = currentShuffleQueueIds
+                .distinct()
+                .filter { it in enabledById }
+            if (filteredQueue.firstOrNull() == currentId && enabledItems.size > 1) {
+                filteredQueue = filteredQueue.drop(1)
+            }
+
+            val activeQueue = filteredQueue.ifEmpty {
+                buildShuffledCycleIds(enabledItems, currentId, random)
+            }
+            val nextId = activeQueue.firstOrNull() ?: return null
+            val nextItem = enabledById[nextId] ?: enabledItems.first()
+            return NextWallpaperSelection(
+                item = nextItem,
+                remainingShuffleQueueIds = activeQueue.drop(1)
+            )
+        }
+
         fun selectNextWallpaper(
             currentId: String?,
             items: List<WallpaperItem>,
             shuffle: Boolean,
             random: Random = Random.Default
-        ): WallpaperItem? {
-            val enabledItems = items.filter { it.enabled }.sortedBy { it.orderIndex }
-            if (enabledItems.isEmpty()) return null
-            if (enabledItems.size == 1) return enabledItems.first()
-
-            if (shuffle) {
-                val candidates = enabledItems.filter { it.id != currentId }
-                val pool = candidates.ifEmpty { enabledItems }
-                return pool[random.nextInt(pool.size)]
-            }
-
-            val currentIndex = enabledItems.indexOfFirst { it.id == currentId }
-            return if (currentIndex == -1) {
-                enabledItems.first()
-            } else {
-                enabledItems[(currentIndex + 1) % enabledItems.size]
-            }
-        }
+        ): WallpaperItem? = selectNextWallpaperWithQueue(
+            currentId = currentId,
+            items = items,
+            shuffle = shuffle,
+            currentShuffleQueueIds = emptyList(),
+            random = random
+        )?.item
 
         fun loadBitmapFromUri(
             context: Context,
