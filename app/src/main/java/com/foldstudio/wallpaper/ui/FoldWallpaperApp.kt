@@ -178,6 +178,7 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
     val otaUpdater = remember { GitHubOtaUpdater.getInstance(context) }
     val otaState by otaUpdater.state.collectAsState()
     val installedVersionName = remember(otaUpdater) { otaUpdater.getInstalledVersionName() }
+    val isOtaBuild = remember(context) { GitHubOtaUpdater.isOtaEnabledForBuild(context) }
     var hasCheckedOtaOnLaunch by rememberSaveable { mutableStateOf(false) }
     var showOtaDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -188,7 +189,9 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 isLiveEngineActive = WallpaperApplier.isLiveWallpaperActive(context)
-                otaUpdater.onAppResumed(activity)
+                if (isOtaBuild) {
+                    otaUpdater.onAppResumed(activity)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -196,7 +199,7 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
     }
 
     LaunchedEffect(Unit) {
-        if (!hasCheckedOtaOnLaunch) {
+        if (isOtaBuild && !hasCheckedOtaOnLaunch) {
             hasCheckedOtaOnLaunch = true
             if (scheduleConfig.checkUpdatesOnLaunch) {
                 otaUpdater.checkForUpdates(
@@ -454,17 +457,21 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
     }
 
     val onCheckForUpdatesNow: () -> Unit = {
-        coroutineScope.launch {
-            otaUpdater.checkForUpdates(
-                isManual = true,
-                skippedTag = scheduleConfig.skippedUpdateTag
-            )
+        if (isOtaBuild) {
+            coroutineScope.launch {
+                otaUpdater.checkForUpdates(
+                    isManual = true,
+                    skippedTag = scheduleConfig.skippedUpdateTag
+                )
+            }
         }
     }
 
-    val hasUpdateAvailable = otaState is OtaUpdateState.UpdateAvailable ||
-        otaState is OtaUpdateState.Downloading ||
-        otaState is OtaUpdateState.ReadyToInstall
+    val hasUpdateAvailable = isOtaBuild && (
+        otaState is OtaUpdateState.UpdateAvailable ||
+            otaState is OtaUpdateState.Downloading ||
+            otaState is OtaUpdateState.ReadyToInstall
+        )
 
     val isExpanded = foldUiState.windowWidthDp >= 600f
     val isTabletop = foldUiState.posture == FoldPosture.TABLETOP_HALF_OPENED
@@ -549,6 +556,7 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
                         isLiveEngineActive = isLiveEngineActive,
                         installedVersionName = installedVersionName,
                         otaState = otaState,
+                        isOtaBuild = isOtaBuild,
                         editingTarget = editingTarget,
                         showRuleOfThirds = showRuleOfThirds,
                         showHomeOverlay = showHomeOverlay,
@@ -601,6 +609,7 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
                             isLiveEngineActive = isLiveEngineActive,
                             installedVersionName = installedVersionName,
                             otaState = otaState,
+                            isOtaBuild = isOtaBuild,
                             onConfigChange = onConfigChange,
                             onApplyActiveWallpaper = {
                                 val active = repository.getActiveOrFirstItem()
@@ -779,7 +788,8 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
                                         WallpaperApplier.openLiveWallpaperChooser(context)
                                     },
                                     onCheckForUpdatesNow = onCheckForUpdatesNow,
-                                    onOpenUpdateDialog = { showOtaDialog = true }
+                                    onOpenUpdateDialog = { showOtaDialog = true },
+                                    isOtaBuild = isOtaBuild
                                 )
                             }
                         }
@@ -856,7 +866,7 @@ fun FoldWallpaperApp(activity: ComponentActivity) {
             )
         }
 
-        if (showOtaDialog) {
+        if (isOtaBuild && showOtaDialog) {
             OtaUpdateDialog(
                 otaState = otaState,
                 installedVersionName = installedVersionName,
@@ -1424,6 +1434,7 @@ private fun LeftCollectionAndSchedulePane(
     isLiveEngineActive: Boolean,
     installedVersionName: String,
     otaState: OtaUpdateState,
+    isOtaBuild: Boolean,
     onConfigChange: (RotationScheduleConfig) -> Unit,
     onApplyActiveWallpaper: () -> Unit,
     onEnableLiveEngine: () -> Unit,
@@ -1458,7 +1469,8 @@ private fun LeftCollectionAndSchedulePane(
                 onApplyActiveWallpaper = onApplyActiveWallpaper,
                 onEnableLiveEngine = onEnableLiveEngine,
                 onCheckForUpdatesNow = onCheckForUpdatesNow,
-                onOpenUpdateDialog = onOpenUpdateDialog
+                onOpenUpdateDialog = onOpenUpdateDialog,
+                isOtaBuild = isOtaBuild
             )
         }
         item {
@@ -1511,6 +1523,7 @@ private fun TabletopStudioLayout(
     isLiveEngineActive: Boolean,
     installedVersionName: String,
     otaState: OtaUpdateState,
+    isOtaBuild: Boolean,
     editingTarget: FoldDisplayTarget,
     showRuleOfThirds: Boolean,
     showHomeOverlay: Boolean,
@@ -1680,6 +1693,7 @@ private fun TabletopStudioLayout(
                             isLiveEngineActive = isLiveEngineActive,
                             installedVersionName = installedVersionName,
                             otaState = otaState,
+                            isOtaBuild = isOtaBuild,
                             onConfigChange = onConfigChange,
                             onApplyActiveWallpaper = {
                                 selectedItem?.let(onApplyItem)

@@ -3,6 +3,7 @@ package com.foldstudio.wallpaper.update
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -423,6 +424,9 @@ class GitHubOtaUpdater private constructor(context: Context) {
                 instance ?: GitHubOtaUpdater(context).also { instance = it }
             }
         }
+
+        fun isOtaEnabledForBuild(context: Context): Boolean =
+            (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
         @Suppress("DEPRECATION")
         fun readInstalledVersionName(context: Context): String = runCatching {
